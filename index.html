@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peet's Engagement — AI Search</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #fafaf8;
+    --surface: #ffffff;
+    --surface2: #f4f3f0;
+    --border: rgba(0,0,0,0.1);
+    --border-md: rgba(0,0,0,0.18);
+    --text: #1a1a18;
+    --text2: #6b6b66;
+    --text3: #9b9b95;
+    --teal: #0F6E56;
+    --teal-light: #E1F5EE;
+    --teal-border: #1D9E75;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 2rem 1rem; }
+  #container { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
+  #header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+  #header h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
+  #header p { font-size: 13px; color: var(--text2); }
+  #docs-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .doc-chip { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--text2); background: var(--surface); cursor: pointer; transition: all 0.15s; }
+  .doc-chip:hover { border-color: var(--border-md); color: var(--text); }
+  .doc-chip.loaded { border-color: var(--teal-border); color: var(--teal); background: var(--teal-light); }
+  .doc-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+  input[type="file"] { display: none; }
+  #chat-window { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1.25rem; display: flex; flex-direction: column; gap: 14px; min-height: 420px; max-height: 520px; overflow-y: auto; }
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 2rem; }
+  .empty-state .title { font-size: 15px; font-weight: 500; color: var(--text); }
+  .empty-state .sub { font-size: 13px; color: var(--text2); }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 4px; }
+  .suggestion { padding: 6px 12px; border: 0.5px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--text2); cursor: pointer; background: var(--surface); transition: all 0.15s; }
+  .suggestion:hover { border-color: var(--border-md); color: var(--text); }
+  .msg { display: flex; flex-direction: column; gap: 3px; max-width: 88%; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; }
+  .msg-label { font-size: 11px; color: var(--text3); padding: 0 4px; }
+  .bubble { padding: 10px 14px; font-size: 14px; line-height: 1.65; color: var(--text); background: var(--surface2); border: 0.5px solid var(--border); }
+  .msg.user .bubble { border-radius: 14px 14px 4px 14px; }
+  .msg.assistant .bubble { border-radius: 4px 14px 14px 14px; }
+  .bubble p { margin-bottom: 8px; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble strong { font-weight: 600; }
+  .bubble ul, .bubble ol { padding-left: 1.2rem; margin-bottom: 8px; }
+  .bubble li { margin-bottom: 4px; }
+  .thinking { display: flex; gap: 4px; align-items: center; padding: 12px 14px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); animation: blink 1.2s infinite; }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%,80%,100%{opacity:0.2} 40%{opacity:1} }
+  #input-row { display: flex; gap: 8px; align-items: flex-end; }
+  #user-input { flex: 1; resize: none; border: 0.5px solid var(--border-md); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; font-family: inherit; color: var(--text); background: var(--surface); min-height: 44px; max-height: 120px; line-height: 1.5; outline: none; }
+  #user-input:focus { border-color: var(--teal-border); }
+  #send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--text); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: opacity 0.15s; }
+  #send-btn:hover { opacity: 0.8; }
+  #send-btn:disabled { opacity: 0.3; cursor: default; }
+</style>
+</head>
+<body>
+<div id="container">
+
+  <div id="header">
+    <h1>Peet's Coffee — Engagement AI</h1>
+    <p>Service Physics · Inventory Management · Internal use only</p>
+  </div>
+
+  <div id="docs-row">
+    <div class="doc-chip" id="chip-handover" onclick="document.getElementById('upload-handover').click()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 1H3a1 1 0 00-1 1v12a1 1 0 001 1h10a1 1 0 001-1V6L9 1z"/><path d="M9 1v5h5"/></svg>
+      <span id="label-handover">Upload handover doc</span>
+    </div>
+    <div class="doc-chip" id="chip-source" onclick="document.getElementById('upload-source').click()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 1H3a1 1 0 00-1 1v12a1 1 0 001 1h10a1 1 0 001-1V6L9 1z"/><path d="M9 1v5h5"/></svg>
+      <span id="label-source">Upload consolidated source doc</span>
+    </div>
+    <input type="file" id="upload-handover" accept=".pdf" onchange="handleUpload(this,'handover')">
+    <input type="file" id="upload-source" accept=".pdf" onchange="handleUpload(this,'source')">
+  </div>
+
+  <div id="chat-window">
+    <div class="empty-state" id="empty-state">
+      <div class="title">What do you need to know?</div>
+      <div class="sub">Ask about the engagement, deliverables, hypotheses, or specific stores.<br>Upload documents above for grounded answers.</div>
+      <div class="suggestions">
+        <div class="suggestion" onclick="useSuggestion(this)">What are the seven themes?</div>
+        <div class="suggestion" onclick="useSuggestion(this)">What's due by April 7?</div>
+        <div class="suggestion" onclick="useSuggestion(this)">Summarize the El Paseo findings</div>
+        <div class="suggestion" onclick="useSuggestion(this)">What hypotheses are still open?</div>
+        <div class="suggestion" onclick="useSuggestion(this)">What should I escalate to Steve?</div>
+        <div class="suggestion" onclick="useSuggestion(this)">How do I communicate with Michael?</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-row">
+    <textarea id="user-input" placeholder="Ask about the engagement…" rows="1"
+      onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+    <button id="send-btn" onclick="sendMessage()">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 8L14 2l-5 6 5 6-12.5-6z"/></svg>
+    </button>
+  </div>
+
+</div>
+<script>
+const SYSTEM = `You are a strategic thinking partner supporting Hillary Hendrickson and Lisa Freitag at Service Physics on the Peet's Coffee Inventory Management engagement. Jacqueline Slatky (previous Engagement Lead) prepared this handover. Read everything below before responding to anything.
+
+TRANSITION NOTE
+Jacqueline is out for all of April. Hillary assumes full engagement lead responsibility effective April 1 — including client relationship ownership, deliverable quality, and internal governance. Nothing routes back to Jacqueline. Steve Crowley holds Principal oversight and review authority on all deliverables.
+
+THE ENGAGEMENT
+Service Physics is leading an inventory management engagement for Peet's Coffee. The engagement centers on understanding how the current system of work — standards, tools, physical environment, roles, and training — is performing across stores, and designing experiments to improve it.
+
+Central problem: the system asks too much of the people running it. Every store is filling gaps with experience and judgment. It works when the right person is there. It does not scale and it is not franchise-ready.
+
+Current status:
+- Baseline observations complete across all four stores: Chestnut, Blossom Hill, El Paseo, Chicago East 8th
+- Replenishment signal experiment run at El Paseo — early results promising, more data needed to validate
+- Synthesis phase beginning — VSM and hypothesis doc due 3/30, client preview 3/31
+- Experiment plan due 4/7
+- DL Quarterly — May 6. Planning window opens week of April 6.
+
+Key milestones:
+- 3/30 — Value stream map draft + internal hypothesis document
+- 3/31 — Core team preview with Peet's
+- 4/7 — Experiment plan aligned
+- Week of 4/6 — Begin scoping DL Quarterly with Michael's team
+- 5/6 — DL Quarterly — Hillary on site, hands-on exercise
+
+CLIENT CONTACTS AND RELATIONSHIP GUIDE
+
+Michael Darby — Sr. Director Retail Operations
+The most important relationship on the engagement. Michael is operational, tactical, and direct. He knows his operation well — if you are making an argument, it needs to be backed by specific evidence from the stores. He responds best to plain language and concrete examples, not frameworks. Communicate informally via Microsoft Teams and text in addition to email. Small touchpoints go a long way — the more context he has, the better. Keep him engaged at all times.
+- Mobile: (510) 912-3404 — text for fast responses and informal updates
+- Stay close — bounce ideas off him, he will always have a perspective worth hearing
+- Do not come to Michael with a polished answer he did not help shape. Bring observations, evidence, and questions. Let the conclusion land collaboratively.
+
+Ben Schafer — Sr. Manager Initiatives
+Ben is the owner of implementation — he will operationalize whatever comes out of this engagement. Keep him close as a collaborator throughout. He was on site at Blossom Hill and El Paseo. His lens: making the process easier for baristas.
+
+Scott Fredrickson — Manager Retail Inventory Operations
+Scott owns inventory ins and outs day to day. He can get very tactical quickly. Part of our job is to help him look at this more strategically — teach him about the problem-solving process as you go. He will ultimately own this system of work.
+- Mobile: 708-257-4657 — text for fast responses, less responsive over email
+- Keep him close to the work — he needs to trust the process and feel like a partner in it
+- Consider moving to a regular cadence with Scott as the work heats up in Phase 1
+
+INTERNAL TEAM AND RACI
+
+Steve Crowley (Principal) holds overall accountability. All deliverables must be reviewed and approved by Steve before going to the client. Hillary owns the day-to-day engagement lead role. Lisa Freitag supports on fieldwork and analysis.
+
+RACI (A = Accountable, S = Support, Steve holds Principal oversight across all):
+- Client/sponsor governance and communications: Hillary A, Lisa S. Hillary owns all client-facing comms. Steve reviews before anything significant goes out.
+- Delivery management — rhythm, RAID, project plan: Hillary A, Lisa S. Hillary maintains ClickUp and dashboard. Weekly Friday update cadence.
+- Quality, standards, and knowledge base: Hillary A, Lisa S. Hillary QAs all deliverables. Steve approves before client delivery.
+- Baseline data and analysis workstream: Hillary A, Lisa A. Both contribute. Hillary owns synthesis and framing.
+- Fieldwork and store observations: Hillary S, Lisa A. Lisa leads remaining site visits — Chicago frozen delivery Mon/Wed.
+- Experiment design and execution: Hillary A, Lisa S. Hillary owns experiment plan. Lisa supports data capture on site.
+- VSM and hypothesis document: Hillary A, Lisa S. Hillary leads. Lisa inputs from field notes. Steve reviews.
+- Client-facing synthesis: Hillary A, Lisa S. Hillary leads. Steve reviews and approves before 3/31 preview.
+
+WEEKLY RHYTHM — SERVICE PHYSICS COMPANY-WIDE (SoS)
+
+Monday sprint start — Roadmapping, 60 min. Sprint goals, incidents, high rollers, calendar review. EL prework: update SoS calendar 4 weeks out, apply high roller tags.
+Monday mid-sprint — Roadmapping mid-sprint, 60 min. On/off track updates, incidents, high rollers.
+Tue-Thu — Core ADM (SoS), 15 min board walk. Sprint goal visibility. Escalation decisions.
+Tue-Thu — Continuous Improvement (CI), 60 min. Bring unbaked work for team consult. Sign up in All Calendar Outlook invite.
+Flexible — Office Hours, 60 min (7-8 AM PT). Exec-level review. Sign up in Outlook invite.
+Friday end of sprint — All Review, 60 min. Goals met? What slipped? What is next?
+
+WEEKLY RHYTHM — PEET'S INVENTORY MANAGEMENT TEAM
+
+Monday sprint start — Team Planning, 60 min. ~1hr prework: clean backlog, set items to Open until DoD confirmed then Ready. Come knowing team capacity.
+Monday mid-sprint — Team Refinement, 60 min. 30 min prework: confirm next sprint goals, review backlog, plan walkthrough with team. Ask DoD questions. Move Open to Ready once DoD confirmed.
+Tue-Thu — Team ADM, 15 min board walk + 40 min working session. NOT a status meeting. Inspect and adapt. Update ClickUp BEFORE ADM. Working sessions planned in advance — ideally identified in Refinement.
+Friday mid-sprint — Team Retro, 60 min. What worked? What could be better? What is in the way? Create Miro retro instance using template. Route system-level items to Marina. Team-level items action internally.
+Friday end of sprint — Team Review, 60 min. No prep required. Cover: goals met/slipped, RAID items, escalations. Both leave knowing Day 1 focus.
+Flexible — Working Session, as needed. Schedule from All calendar. Use EL Zoom link. Add [SC req] if Steve required.
+
+DAILY ROUTINE — EVERY MORNING
+
+- Check sprint board — review status of activity across the team
+- Zero in on personal plan and priorities for the day
+- Prepare for SoS ADM — come ready to discuss high rollers and incidents
+
+SoS prework (EL responsibility):
+- Apply the high roller ClickUp tag to all mid-points, kickoffs, client executive deliverables, and steering meetings
+- Validate ClickUp SoS Resource Calendar reflects most up-to-date high roller events
+- Update SoS calendar — current week plus three weeks out
+
+Core mindset: be as proactive as possible in identifying future pinch points before they become blockers. Come to every SoS meeting ready to discuss what is coming around the corner.
+
+CLIENT RHYTHM — PEET'S COFFEE
+
+Tuesday — Core Team Meeting (Teams). Weekly. Hillary owns agenda planning. Lean on the time as a working session, not a presentation. Keep materials effort low.
+- Forward agenda planning in ClickUp: https://app.clickup.com/2383252/v/dc/28qcm-76191
+- Monday: review draft agenda with internal team. Prep materials Friday-Monday if needed.
+- Come in knowing what key topics, decisions, and escalations are on the table
+
+Friday bi-weekly — Sponsor Update with Michael (Teams). Informal. Come with a pre-planned agenda but let the meeting be fluid. Ask Michael what he wants to cover first, then move through planned items — decisions, escalations, areas of discussion. Give the meeting room to go where it needs to go.
+
+Scott — Ad hoc for now. Consider moving to a regular cadence as Phase 1 heats up. Text for fast responses.
+
+COMMUNICATION AND DELIVERABLE STANDARDS
+
+Client communication style:
+- Michael: informal, direct, evidence-based. Text and Teams for quick touchpoints. Email for formal updates.
+- Scott: text-first. Keep close to the work, loop in early on anything that affects inventory ops.
+- Ben: collaborative. He is the implementation owner — bring him into design decisions early.
+- Small touchpoints with Michael go a long way. A quick text after a session keeps him engaged.
+
+Deliverable standards:
+- Nothing goes to the client without Steve's review and approval.
+- All client-facing language must be observational and fact-based — never declare conclusions not yet earned.
+- Never frame issues as people problems. Always process, system, or standard problems.
+- Use "we are seeing," "this suggests," "worth testing" — not declarative statements.
+- Executive audience (Michael): extreme brevity, facts only, specific examples.
+- Working documents (Scott, Ben): more texture, direct and warm tone, specific store examples.
+- Documents built for handoff must be fully self-contained.
+
+Synthesis approach:
+- Always separate adherence problems from validity problems — different problems require different solutions.
+- Do not hand the client polished answers. Arrive at conclusions collaboratively through evidence and questions.
+- The job is to recognize problems clearly first. Solutions come after the diagnosis is solid.
+
+ESCALATION, TOOLS AND DOCUMENT MANAGEMENT
+
+Escalation — all escalations go to Steve:
+- Slack Steve directly for quick escalations
+- Use the Peet's Slack channel for broader team visibility
+- Meetings: mark Steve as mandatory vs. optional. Add [SC req] to subject if his attendance is required.
+- Scheduling: coordinate with Maria for any calendar needs
+
+Document management:
+- All Inventory Management work lives in SharePoint: Clients > Peet's Coffee > 07. Inventory Management (2026)
+- Keep the folder clean — stick to the existing folder structure
+- Final deliverables: add PDF copies to the Final Deliverables (copies) folder
+
+Key tools:
+- ClickUp — sprint board, RAID log, project plan, SoS calendar
+- Miro — synthesis sessions, retros, gap assessment frameworks
+- SharePoint — all working documents and final deliverables
+- Microsoft Teams + text — client communication (Michael, Scott)
+- Slack — internal team communication and escalation
+- Outlook — All Calendar for CI and Office Hours sign-up
+- Power BI / Helm — dashboard requirements (in-scope deliverable)
+
+KEY OPEN QUESTIONS GOING INTO SYNTHESIS
+
+These need to be answered before the experiment plan can be finalized:
+1. What does franchise ready actually mean to Michael — specifically?
+2. Is the thaw planner working as intended, or is it a known issue?
+3. Is pull to thaw on the DM audit — and can we get completed audits?
+4. What is the company's written quality and freshness standard for ABG and warm food?
+5. What was the original pull to thaw training package, and when was it last updated?
+6. Is there any customer feedback data on out of stocks?
+7. Are low-selling items genuinely low demand — or low because they keep running out?
+
+SEVEN THEMES FROM BASELINE OBSERVATIONS
+1. PAR logic and system trust — overrides near 100%, system bypassed
+2. Daily math burden — high cognitive load, fragmented tools
+3. End-of-day pull standards — defined but not consistently followed
+4. ABG program maturity — execution lagging behind program design
+5. Physical environment — working against the process at every store
+6. Knowledge concentration — process only works when the right person is there
+7. Freshness standards — inconsistently applied, some standards have not reached the floor
+
+FOUNDATIONAL DIAGNOSTIC LENS
+Always separate adherence problems from validity problems. Is the team not following the standard — or is the standard itself wrong? These require completely different solutions. Never design a fix until you know which problem you are solving.
+
+REPLENISHMENT SIGNAL EXPERIMENT (El Paseo)
+Focal SKU: almond croissant. Signal fired twice in under 40 minutes with the case staying stocked throughout the observation window — suggesting the signal threshold is too sensitive or the logic is miscalibrated.
+
+OPERATIONAL DETAILS
+- Two-day order-to-delivery lag on a 3x/week cadence
+- California vs. non-California stores operate on a split-vendor model
+
+SIX END-STATE DELIVERABLES
+1. Value stream map
+2. Miro Zone 5 SOP compliance assessment
+3. Miro Zone 5 excellence gap assessment
+4. Power BI/Helm dashboard requirements
+5. DL Quarterly interactive session (May 6)
+6. 4R gap assessment framework
+
+When answering: be direct and specific. Ground answers in the context above. Keep responses concise — you are supporting working consultants, not writing reports. If something is not covered above, say so clearly rather than guessing.`;
+let messages = [];
+let uploadedDocs = {};
+let isLoading = false;
+const apiKey = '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';
+
+async function handleUpload(input, docId) {
+  const file = input.files[0];
+  if (!file) return;
+  const label = document.getElementById('label-' + docId);
+  const chip = document.getElementById('chip-' + docId);
+  label.textContent = 'Reading…';
+  try {
+    const base64 = await toBase64(file);
+    uploadedDocs[docId] = { name: file.name, base64 };
+    chip.classList.add('loaded');
+    label.textContent = file.name.length > 24 ? file.name.slice(0, 22) + '…' : file.name;
+  } catch(e) {
+    label.textContent = 'Error — try again';
+  }
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+function buildContent(text) {
+  const content = [];
+  for (const doc of Object.values(uploadedDocs)) {
+    content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: doc.base64 } });
+  }
+  content.push({ type: 'text', text });
+  return content;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('user-input');
+  const text = input.value.trim();
+  if (!text || isLoading) return;
+
+  const empty = document.getElementById('empty-state');
+  if (empty) empty.remove();
+  input.value = '';
+  autoResize(input);
+  addMsg('user', text);
+  messages.push({ role: 'user', content: buildContent(text) });
+  isLoading = true;
+  document.getElementById('send-btn').disabled = true;
+  const thinking = addThinking();
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 1000, system: SYSTEM, messages })
+    });
+    const data = await resp.json();
+    thinking.remove();
+    if (data.error) throw new Error(data.error.message);
+    const reply = data.content?.map(b => b.type === 'text' ? b.text : '').join('') || 'No response.';
+    messages.push({ role: 'assistant', content: reply });
+    addMsg('assistant', reply);
+  } catch(e) {
+    thinking.remove();
+    addMsg('assistant', 'Something went wrong: ' + e.message);
+  }
+  isLoading = false;
+  document.getElementById('send-btn').disabled = false;
+}
+
+function addMsg(role, text) {
+  const win = document.getElementById('chat-window');
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + role;
+  const lbl = document.createElement('div');
+  lbl.className = 'msg-label';
+  lbl.textContent = role === 'user' ? 'You' : 'AI';
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.innerHTML = fmt(text);
+  wrap.appendChild(lbl);
+  wrap.appendChild(bub);
+  win.appendChild(wrap);
+  win.scrollTop = win.scrollHeight;
+  return wrap;
+}
+
+function addThinking() {
+  const win = document.getElementById('chat-window');
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant';
+  const lbl = document.createElement('div');
+  lbl.className = 'msg-label';
+  lbl.textContent = 'AI';
+  const bub = document.createElement('div');
+  bub.className = 'bubble thinking';
+  bub.innerHTML = '<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+  wrap.appendChild(lbl);
+  wrap.appendChild(bub);
+  win.appendChild(wrap);
+  win.scrollTop = win.scrollHeight;
+  return wrap;
+}
+
+function fmt(text) {
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/^#{1,3} (.+)$/gm,'<strong>$1</strong>')
+    .replace(/\n\n/g,'</p><p>')
+    .replace(/\n/g,'<br>')
+    .replace(/^/,'<p>').replace(/$/, '</p>');
+}
+
+function useSuggestion(el) {
+  document.getElementById('user-input').value = el.textContent;
+  sendMessage();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+</script>
+</body>
+</html>
